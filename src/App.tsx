@@ -108,6 +108,92 @@ function Chapter4VideoPlayer() {
 function Module2Chapter1SlideDeck() {
   const slideDeckUrl = "https://docs.google.com/presentation/d/1rjbDJTuTh4JZp6-CEJ_bfqr6NY2MX74f8jYkZUMwzFk/edit?usp=sharing";
   const embedSlideUrl = "https://docs.google.com/presentation/d/1rjbDJTuTh4JZp6-CEJ_bfqr6NY2MX74f8jYkZUMwzFk/embed?start=false&loop=false&delayms=3000";
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const isPointerInsideRef = useRef(false);
+
+  useEffect(() => {
+    const wrapperEl = wrapperRef.current;
+    if (!wrapperEl) return;
+
+    const findScrollParent = (el: HTMLElement | null): HTMLElement | null => {
+      let current = el?.parentElement || null;
+      while (current) {
+        const style = window.getComputedStyle(current);
+        if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+          return current;
+        }
+        current = current.parentElement;
+      }
+      return null;
+    };
+
+    const scrollParent = findScrollParent(wrapperEl);
+    let lastContainerTop = scrollParent ? scrollParent.scrollTop : 0;
+    let lastWinY = window.scrollY;
+    let lockUntil = 0;
+    let lockedContainerTop = lastContainerTop;
+    let lockedWinY = lastWinY;
+
+    const handleWindowBlur = () => {
+      if (document.activeElement === iframeRef.current) {
+        lockedContainerTop = scrollParent ? scrollParent.scrollTop : 0;
+        lockedWinY = window.scrollY;
+        lockUntil = Date.now() + 350;
+      }
+    };
+
+    const handleContainerScroll = () => {
+      if (!scrollParent) return;
+      const now = Date.now();
+      const currentTop = scrollParent.scrollTop;
+      if (now < lockUntil) {
+        if (Math.abs(currentTop - lockedContainerTop) > 1) {
+          scrollParent.scrollTop = lockedContainerTop;
+        }
+        return;
+      }
+      if (
+        isPointerInsideRef.current &&
+        document.activeElement === iframeRef.current &&
+        Math.abs(currentTop - lastContainerTop) > 120
+      ) {
+        scrollParent.scrollTop = lastContainerTop;
+        return;
+      }
+      lastContainerTop = currentTop;
+    };
+
+    const handleWindowScroll = () => {
+      const now = Date.now();
+      const currentY = window.scrollY;
+      if (now < lockUntil) {
+        if (Math.abs(currentY - lockedWinY) > 1) {
+          window.scrollTo({ top: lockedWinY, behavior: 'instant' as ScrollBehavior });
+        }
+        return;
+      }
+      if (
+        isPointerInsideRef.current &&
+        document.activeElement === iframeRef.current &&
+        Math.abs(currentY - lastWinY) > 120
+      ) {
+        window.scrollTo({ top: lastWinY, behavior: 'instant' as ScrollBehavior });
+        return;
+      }
+      lastWinY = currentY;
+    };
+
+    window.addEventListener('blur', handleWindowBlur);
+    scrollParent?.addEventListener('scroll', handleContainerScroll, { passive: true });
+    window.addEventListener('scroll', handleWindowScroll, { passive: true });
+
+    return () => {
+      window.removeEventListener('blur', handleWindowBlur);
+      scrollParent?.removeEventListener('scroll', handleContainerScroll);
+      window.removeEventListener('scroll', handleWindowScroll);
+    };
+  }, []);
 
   return (
     <div className="bg-slate-50 border border-brand-line/60 rounded-2xl p-5 sm:p-6 space-y-5 shadow-sm animate-fade-in text-brand-ink select-text">
@@ -115,31 +201,26 @@ function Module2Chapter1SlideDeck() {
         <div className="space-y-1 max-w-2xl">
           <h5 className="text-base sm:text-lg font-bold font-serif text-brand-ink tracking-tight flex items-center gap-2">
             <Presentation size={18} className="text-indigo-600 shrink-0" />
-            <span>VIEW, Quietly's AI Messaging Guide: What we talk about when we talk about AI</span>
+            <span>Quietly's AI Messaging Guide: What we talk about when we talk about AI</span>
           </h5>
           <p className="text-xs text-brand-muted leading-relaxed font-light">
             Access the complete slide presentation for Quietly's AI Messaging Guide: What we talk about when we talk about AI.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-brand-muted bg-white px-2.5 py-1 rounded-md border border-brand-line/60">
-            Google Slides
-          </span>
-          <a
-            href={slideDeckUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-brand-ink bg-white hover:bg-slate-100 rounded-lg border border-brand-line transition-all shadow-xs"
-            title="Open in Google Slides"
-          >
-            <span>Open in Google Slides</span>
-            <ExternalLink size={13} />
-          </a>
-        </div>
       </div>
 
-      <div className="relative aspect-video w-full rounded-xl bg-slate-900 border border-brand-line/80 overflow-hidden shadow-md">
+      <div
+        ref={wrapperRef}
+        onMouseEnter={() => {
+          isPointerInsideRef.current = true;
+        }}
+        onMouseLeave={() => {
+          isPointerInsideRef.current = false;
+        }}
+        className="relative aspect-video w-full rounded-xl bg-slate-900 border border-brand-line/80 overflow-hidden shadow-md [overflow-anchor:none]"
+      >
         <iframe
+          ref={iframeRef}
           src={embedSlideUrl}
           title="Quietly's AI Messaging Guide: What we talk about when we talk about AI"
           className="w-full h-full border-0"
@@ -788,9 +869,13 @@ export default function App() {
             const isLocked = shouldPublishM2M3
               ? false
               : (savedMod.isLocked !== undefined ? savedMod.isLocked : baseMod.isLocked);
+            const preface = (baseMod.id === 'foundational-ai-philosophy' && savedMod.preface?.includes('forest from the trees'))
+              ? baseMod.preface
+              : (savedMod.preface !== undefined ? savedMod.preface : baseMod.preface);
             return {
               ...baseMod,
               ...savedMod,
+              preface,
               isLocked,
               outcome,
               quizFormUrl: quizForm,
@@ -807,7 +892,10 @@ export default function App() {
                     ? undefined
                     : (savedCourse.disciplines || baseCourse.disciplines));
                 const googleVideo = baseCourse.googleVideoUrl || savedCourse.googleVideoUrl;
-                return { ...baseCourse, ...savedCourse, slideDeckUrl: slideDeck, googleVideoUrl: googleVideo, disciplines };
+                const outcome = (baseCourse.id === 'prompting-best-practices' && savedCourse.outcome?.includes('Shift from taskmaster to thinking partner'))
+                  ? undefined
+                  : (savedCourse.outcome !== undefined ? savedCourse.outcome : baseCourse.outcome);
+                return { ...baseCourse, ...savedCourse, outcome, slideDeckUrl: slideDeck, googleVideoUrl: googleVideo, disciplines };
               })
             };
           });
@@ -872,6 +960,29 @@ export default function App() {
               ));
             }
             localStorage.setItem('quietly_published_m2_m3_v1', 'true');
+          }
+
+          if (localStorage.getItem('quietly_m2_ch2_outcome_v1')) {
+            const latestSaved = JSON.parse(localStorage.getItem('quietly_curriculum_custom') || '[]');
+            if (Array.isArray(latestSaved)) {
+              const updatedM2 = latestSaved.map((m: Module) => {
+                if (m.id === 'foundational-ai-philosophy' && Array.isArray(m.courses)) {
+                  return {
+                    ...m,
+                    courses: m.courses.map((c: Course) => {
+                      if (c.id === 'prompting-best-practices' && c.outcome?.includes('Shift from taskmaster to thinking partner')) {
+                        const { outcome: _removed, ...rest } = c;
+                        return rest;
+                      }
+                      return c;
+                    })
+                  };
+                }
+                return m;
+              });
+              localStorage.setItem('quietly_curriculum_custom', JSON.stringify(updatedM2));
+            }
+            localStorage.removeItem('quietly_m2_ch2_outcome_v1');
           }
         }
       } else if (!localStorage.getItem('quietly_published_m2_m3_v1')) {
@@ -2194,7 +2305,7 @@ export default function App() {
           <Module2Chapter1SlideDeck />
         )}
 
-        {course.outcome && course.id !== 'module-0-introduction' && (
+        {course.outcome && course.id !== 'module-0-introduction' && course.id !== 'chapter-3-work-stream-application' && course.id !== 'chapter-2-tool-specific-usage' && (
           <div className="p-6 bg-brand-bg/40 rounded-2xl border border-brand-line/60 my-2">
             <h4 className="text-xs font-semibold uppercase tracking-wider mb-2 text-brand-ink">Expected Outcome</h4>
             {renderOutcomeBullets(course.outcome, "text-sm")}
@@ -2209,7 +2320,7 @@ export default function App() {
           <Chapter2AiHygieneVideoPlayer />
         )}
                                 
-                                {((course.disciplines && course.disciplines.length > 0) || (course.discussionQuestions && course.discussionQuestions.length > 0)) && course.id !== 'module-0-introduction' && (
+                                {((course.disciplines && course.disciplines.length > 0) || (course.discussionQuestions && course.discussionQuestions.length > 0)) && course.id !== 'module-0-introduction' && course.id !== 'chapter-2-tool-specific-usage' && (
                                   <div ref={disciplineSectionRef} className="p-6 sm:p-8 bg-brand-bg/25 rounded-2xl border border-brand-line/60 space-y-5 my-6">
                                     <div className="flex items-center gap-2">
                                       <HelpCircle size={18} className="text-brand-ink shrink-0" />
@@ -2261,7 +2372,146 @@ export default function App() {
                                       );
                                     })()}
                                   </div>
-                                )}
+                                 )}
+
+                                {course.id === 'chapter-3-work-stream-application' && (() => {
+                                  const mod3 = curriculum.find(m => m.id === 'applied-tool-stack') || initialCurriculum.find(m => m.id === 'applied-tool-stack');
+                                  const ch2 = mod3?.courses.find(c => c.id === 'chapter-2-tool-specific-usage');
+                                  const toolDisciplines = ch2?.disciplines || [];
+
+                                  const extractToolName = (vidTitle: string, fallbackTitle: string) => {
+                                    if (vidTitle.includes('Google Search Console')) return 'Google Search Console';
+                                    if (vidTitle.includes('Google Trends')) return 'Google Trends';
+                                    if (vidTitle.includes('Google Keyword Planner')) return 'Google Keyword Planner';
+                                    if (vidTitle.startsWith('GA4 — Reports')) return 'GA4 — Reports';
+                                    if (vidTitle.startsWith('GA4 — Explorations')) return 'GA4 — Explorations';
+                                    return fallbackTitle;
+                                  };
+
+                                  const toolSections: Array<{
+                                    id: string;
+                                    toolName: string;
+                                    subtitle?: string;
+                                    roleTakeaways: { strategist?: string; contentLead?: string; clientPartner?: string };
+                                  }> = [];
+
+                                  toolDisciplines.forEach((disc) => {
+                                    if (disc.id === 'usage-google-suite' && disc.videoList && disc.videoList.length > 0) {
+                                      disc.videoList.forEach((vid, vIdx) => {
+                                        if (vid.roleTakeaways) {
+                                          toolSections.push({
+                                            id: `${disc.id}-${vIdx}`,
+                                            toolName: extractToolName(vid.title, disc.title),
+                                            subtitle: `${disc.title}${vid.category ? ` • ${vid.category}` : ''}`,
+                                            roleTakeaways: vid.roleTakeaways,
+                                          });
+                                        }
+                                      });
+                                    } else {
+                                      const rt = disc.roleTakeaways || disc.videoList?.[0]?.roleTakeaways;
+                                      if (rt) {
+                                        toolSections.push({
+                                          id: disc.id,
+                                          toolName: disc.title,
+                                          subtitle: disc.category,
+                                          roleTakeaways: rt,
+                                        });
+                                      }
+                                    }
+                                  });
+
+                                  if (toolSections.length === 0) return null;
+
+                                  return (
+                                    <div className="mt-6 pt-6 border-t border-brand-line/40 space-y-6 select-text">
+                                      <div className="flex items-center justify-between flex-wrap gap-2">
+                                        <div className="flex items-center gap-2">
+                                          <Layers size={16} className="text-indigo-600 shrink-0" />
+                                          <h4 className="text-xs font-bold uppercase tracking-wider text-brand-ink">
+                                            Role Delivery Application by Tool ({toolSections.length})
+                                          </h4>
+                                        </div>
+                                        <span className="text-[10px] uppercase tracking-widest font-mono text-brand-muted">
+                                          Workflow Lenses
+                                        </span>
+                                      </div>
+
+                                      <div className="space-y-5">
+                                        {toolSections.map((tool) => {
+                                          const renderLensBullets = (text: string) => {
+                                            const items = text
+                                              .split(/•|\n/)
+                                              .map((s) => s.replace(/^[-*–—]\s*/, '').trim())
+                                              .filter(Boolean);
+                                            return (
+                                              <ul className="space-y-1.5 pt-0.5 list-none pl-0">
+                                                {items.map((item, idx) => (
+                                                  <li key={idx} className="flex items-start gap-2 text-xs text-brand-muted font-light leading-relaxed">
+                                                    <span className="text-brand-ink/60 font-bold select-none shrink-0">•</span>
+                                                    <span className="flex-1">{item}</span>
+                                                  </li>
+                                                ))}
+                                              </ul>
+                                            );
+                                          };
+
+                                          return (
+                                            <div
+                                              key={tool.id}
+                                              className="bg-slate-50 border border-brand-line/70 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs"
+                                            >
+                                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-brand-line/40 pb-3.5">
+                                                <div className="space-y-0.5">
+                                                  <h5 className="text-lg font-serif font-bold text-brand-ink tracking-tight">
+                                                    {tool.toolName}
+                                                  </h5>
+                                                  {tool.subtitle && (
+                                                    <p className="text-[11px] font-mono text-brand-muted">
+                                                      {tool.subtitle}
+                                                    </p>
+                                                  )}
+                                                </div>
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                  <Layers size={14} className="text-indigo-600" />
+                                                  <span className="text-xs font-bold uppercase tracking-wider text-brand-ink">
+                                                    Role Delivery Application
+                                                  </span>
+                                                </div>
+                                              </div>
+
+                                              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                                {tool.roleTakeaways.strategist && (
+                                                  <div className="p-3.5 bg-white rounded-xl border border-brand-line/50 space-y-1.5">
+                                                    <span className="text-[10px] font-bold text-indigo-900 uppercase tracking-wider block">
+                                                      Strategist Lens
+                                                    </span>
+                                                    {renderLensBullets(tool.roleTakeaways.strategist)}
+                                                  </div>
+                                                )}
+                                                {tool.roleTakeaways.contentLead && (
+                                                  <div className="p-3.5 bg-white rounded-xl border border-brand-line/50 space-y-1.5">
+                                                    <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider block">
+                                                      Content Lead Lens
+                                                    </span>
+                                                    {renderLensBullets(tool.roleTakeaways.contentLead)}
+                                                  </div>
+                                                )}
+                                                {tool.roleTakeaways.clientPartner && (
+                                                  <div className="p-3.5 bg-white rounded-xl border border-brand-line/50 space-y-1.5">
+                                                    <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
+                                                      Client Partner Lens
+                                                    </span>
+                                                    {renderLensBullets(tool.roleTakeaways.clientPartner)}
+                                                  </div>
+                                                )}
+                                              </div>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
                                 
                                 {course.disciplines && course.disciplines.length > 0 && (course.id === 'chapter-1-marketing-disciplines' || course.id === 'chapter-4-agency-vs-consultancy-mindset') && (
                                   <motion.div 
@@ -3434,7 +3684,7 @@ export default function App() {
                               {course.description}
                             </p>
 
-                            {course.outcome && course.id !== "module-0-introduction" && (
+                            {course.outcome && course.id !== "module-0-introduction" && course.id !== "chapter-2-tool-specific-usage" && course.id !== "chapter-3-work-stream-application" && (
                               <div className="mt-5 p-4 bg-brand-bg/40 rounded-xl border border-brand-line/60">
                                 <h5 className="text-[10px] font-bold uppercase tracking-wider text-brand-ink mb-1">Expected Outcome</h5>
                                 {renderOutcomeBullets(course.outcome, "text-xs")}
@@ -3599,227 +3849,169 @@ export default function App() {
                     <div className="h-px bg-gradient-to-r from-brand-line to-transparent w-full" />
                     
                     {activeDiscipline.discipline.videoList && activeDiscipline.discipline.videoList.length > 0 ? (
-                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start mt-6">
-                        {/* Video Player + Playlist Column */}
-                        <div className="lg:col-span-7 space-y-5">
-                          {(() => {
-                            const currentVid = activeDiscipline.discipline.videoList[activeVideoIndex] || activeDiscipline.discipline.videoList[0];
-                            const isYouTube = currentVid.videoUrl?.includes('youtube.com') || currentVid.videoUrl?.includes('youtu.be');
-                            return (
-                              <div className="space-y-4">
-                                <div className="rounded-2xl overflow-hidden border border-brand-line aspect-video w-full bg-black/5 shadow-lg relative">
-                                  {isYouTube ? (
-                                    <iframe 
-                                      src={getYouTubeEmbedUrl(currentVid.videoUrl)}
-                                      title={currentVid.title}
-                                      className="w-full h-full border-0 absolute inset-0"
-                                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                                      allowFullScreen
-                                    />
-                                  ) : (
-                                    <div className="w-full h-full absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-brand-bg/40">
-                                      <Film size={40} className="text-brand-ink/40 mb-3" />
-                                      <p className="font-semibold text-brand-ink text-base mb-1">{currentVid.title}</p>
-                                      <p className="text-xs text-brand-muted max-w-sm mb-4">External training portal and interactive video modules</p>
-                                      <a
-                                        href={currentVid.videoUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-ink text-brand-bg text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all"
-                                      >
-                                        Open Tutorial Library <ExternalLink size={14} />
-                                      </a>
-                                    </div>
-                                  )}
+                      <div className="space-y-6 mt-6">
+                        {(() => {
+                          const currentVid = activeDiscipline.discipline.videoList[activeVideoIndex] || activeDiscipline.discipline.videoList[0];
+                          const isYouTube = currentVid.videoUrl?.includes('youtube.com') || currentVid.videoUrl?.includes('youtu.be');
+                          return (
+                            <div className="space-y-6">
+                              <div className="rounded-2xl overflow-hidden border border-brand-line aspect-video w-full bg-black/5 shadow-lg relative">
+                                {isYouTube ? (
+                                  <iframe 
+                                    src={getYouTubeEmbedUrl(currentVid.videoUrl)}
+                                    title={currentVid.title}
+                                    className="w-full h-full border-0 absolute inset-0"
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                    allowFullScreen
+                                  />
+                                ) : (
+                                  <div className="w-full h-full absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-brand-bg/40">
+                                    <Film size={40} className="text-brand-ink/40 mb-3" />
+                                    <p className="font-semibold text-brand-ink text-base mb-1">{currentVid.title}</p>
+                                    <p className="text-xs text-brand-muted max-w-sm mb-4">External training portal and interactive video modules</p>
+                                    <a
+                                      href={currentVid.videoUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-ink text-brand-bg text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-all"
+                                    >
+                                      Open Tutorial Library <ExternalLink size={14} />
+                                    </a>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="space-y-5 pt-1">
+                                {/* Video Title & Meta Bar */}
+                                <div className="space-y-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {(currentVid.category || activeDiscipline.discipline.category) && (
+                                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 border border-indigo-200/70 text-indigo-900">
+                                        <Compass size={13} className="text-indigo-600 shrink-0" />
+                                        <span>{currentVid.category || activeDiscipline.discipline.category}</span>
+                                      </span>
+                                    )}
+                                    {currentVid.platform && (
+                                      <span className="text-[11px] font-mono text-brand-muted px-2.5 py-1 rounded-full bg-brand-bg border border-brand-line">
+                                        {currentVid.platform}
+                                      </span>
+                                    )}
+                                    {currentVid.durationNote && (
+                                      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full bg-brand-bg border border-brand-line">
+                                        <Play size={10} className="text-brand-accent fill-current" />
+                                        {currentVid.durationNote}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <h4 className="text-xl sm:text-2xl font-bold font-serif text-brand-ink tracking-tight">
+                                    {currentVid.title}
+                                  </h4>
                                 </div>
 
-                                <div className="space-y-4 pt-1">
-                                  {/* Video Title & Meta Bar */}
-                                  <div className="space-y-2">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      {(currentVid.category || activeDiscipline.discipline.category) && (
-                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 border border-indigo-200/70 text-indigo-900">
-                                          <Compass size={13} className="text-indigo-600 shrink-0" />
-                                          <span>{currentVid.category || activeDiscipline.discipline.category}</span>
-                                        </span>
-                                      )}
-                                      {currentVid.platform && (
-                                        <span className="text-[11px] font-mono text-brand-muted px-2.5 py-1 rounded-full bg-brand-bg border border-brand-line">
-                                          {currentVid.platform}
-                                        </span>
-                                      )}
-                                      {currentVid.durationNote && (
-                                        <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full bg-brand-bg border border-brand-line">
-                                          <Play size={10} className="text-brand-accent fill-current" />
-                                          {currentVid.durationNote}
-                                        </span>
-                                      )}
+                                {/* Column E: What's Covered */}
+                                {(currentVid.coverage || activeDiscipline.discipline.coverage) && (
+                                  <div className="bg-brand-bg/50 border border-brand-line/80 rounded-2xl p-5 sm:p-6 space-y-2 select-text">
+                                    <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-brand-muted">
+                                      <BookOpen size={14} className="text-brand-ink/80" />
+                                      <span>What’s Covered in this Tutorial</span>
                                     </div>
-                                    <h4 className="text-xl font-bold font-serif text-brand-ink tracking-tight">
-                                      {currentVid.title}
-                                    </h4>
+                                    <p className="text-xs sm:text-sm text-brand-ink font-light leading-relaxed">
+                                      {currentVid.coverage || activeDiscipline.discipline.coverage}
+                                    </p>
                                   </div>
+                                )}
 
-                                  {/* Column E: What's Covered */}
-                                  {(currentVid.coverage || activeDiscipline.discipline.coverage) && (
-                                    <div className="bg-brand-bg/50 border border-brand-line/80 rounded-2xl p-4 sm:p-5 space-y-2 select-text">
-                                      <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-brand-muted">
-                                        <BookOpen size={14} className="text-brand-ink/80" />
-                                        <span>What’s Covered in this Tutorial</span>
+                                {/* Column F: Key Research Questions Answered */}
+                                {((currentVid.researchQuestions && currentVid.researchQuestions.length > 0) || 
+                                  (activeDiscipline.discipline.researchQuestions && activeDiscipline.discipline.researchQuestions.length > 0)) && (
+                                  <div className="bg-slate-50 border border-brand-line/80 rounded-2xl p-5 sm:p-6 space-y-3 select-text shadow-2xs">
+                                    <div className="flex items-center justify-between">
+                                      <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-brand-ink">
+                                        <HelpCircle size={14} className="text-brand-accent" />
+                                        <span>Key Research Questions Answered</span>
                                       </div>
-                                      <p className="text-xs sm:text-sm text-brand-ink font-light leading-relaxed">
-                                        {currentVid.coverage || activeDiscipline.discipline.coverage}
-                                      </p>
+                                      <span className="text-[10px] font-mono text-brand-muted px-2.5 py-0.5 rounded-full bg-white border border-brand-line/60">
+                                        {(currentVid.researchQuestions || activeDiscipline.discipline.researchQuestions)?.length} Core Questions
+                                      </span>
                                     </div>
-                                  )}
-
-                                  {/* Column F: Key Research Questions Answered */}
-                                  {((currentVid.researchQuestions && currentVid.researchQuestions.length > 0) || 
-                                    (activeDiscipline.discipline.researchQuestions && activeDiscipline.discipline.researchQuestions.length > 0)) && (
-                                    <div className="bg-slate-50 border border-brand-line/80 rounded-2xl p-4 sm:p-5 space-y-3 select-text shadow-2xs">
-                                      <div className="flex items-center justify-between">
-                                        <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-brand-ink">
-                                          <HelpCircle size={14} className="text-brand-accent" />
-                                          <span>Key Research Questions Answered</span>
+                                    <div className="grid grid-cols-1 gap-2 pt-1">
+                                      {(currentVid.researchQuestions || activeDiscipline.discipline.researchQuestions)?.map((q: string, qIdx: number) => (
+                                        <div key={qIdx} className="flex items-start gap-2.5 text-xs sm:text-sm text-brand-ink font-light leading-relaxed">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-brand-accent mt-2 shrink-0" />
+                                          <span>{q}</span>
                                         </div>
-                                        <span className="text-[10px] font-mono text-brand-muted px-2.5 py-0.5 rounded-full bg-white border border-brand-line/60">
-                                          {(currentVid.researchQuestions || activeDiscipline.discipline.researchQuestions)?.length} Core Questions
-                                        </span>
-                                      </div>
-                                      <div className="grid grid-cols-1 gap-2 pt-1">
-                                        {(currentVid.researchQuestions || activeDiscipline.discipline.researchQuestions)?.map((q: string, qIdx: number) => (
-                                          <div key={qIdx} className="flex items-start gap-2.5 text-xs sm:text-sm text-brand-ink font-light leading-relaxed">
-                                            <span className="w-1.5 h-1.5 rounded-full bg-brand-accent mt-2 shrink-0" />
-                                            <span>{q}</span>
-                                          </div>
-                                        ))}
-                                      </div>
+                                      ))}
                                     </div>
-                                  )}
+                                  </div>
+                                )}
 
-                                  {/* Multi-video selector if > 1 tutorial */}
-                                  {activeDiscipline.discipline.videoList.length > 1 && (
-                                    <div className="pt-4 border-t border-brand-line/60 space-y-3">
-                                      <div className="flex items-center justify-between">
-                                        <p className="text-[11px] font-bold uppercase tracking-widest text-brand-muted flex items-center gap-2">
-                                          <Film size={12} />
-                                          Suite Tutorial Modules ({activeDiscipline.discipline.videoList.length})
-                                        </p>
-                                        <span className="text-[10px] text-brand-muted italic hidden sm:inline">Click to switch tutorial & research scope</span>
-                                      </div>
-                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                        {activeDiscipline.discipline.videoList.map((vid: any, vIdx: number) => {
-                                          const isSelected = vIdx === (activeVideoIndex || 0);
-                                          return (
-                                            <button
-                                              key={vid.videoUrl || vIdx}
-                                              onClick={() => setActiveVideoIndex(vIdx)}
-                                              className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
-                                                isSelected
-                                                  ? 'bg-brand-ink text-brand-bg border-brand-ink shadow-sm'
-                                                  : 'bg-brand-bg/30 hover:bg-brand-bg/70 border-brand-line/70 text-brand-ink'
-                                              }`}
-                                            >
-                                              <div className="flex items-start justify-between gap-2">
-                                                <span className={`text-[10px] font-mono uppercase font-bold tracking-wider ${isSelected ? 'text-brand-bg/70' : 'text-brand-muted'}`}>
-                                                  Part 0{vIdx + 1}
-                                                </span>
-                                                {vid.durationNote && (
-                                                  <span className={`text-[10px] font-mono ${isSelected ? 'text-brand-bg/80' : 'text-brand-muted'}`}>
-                                                    {vid.durationNote.split('—')[0].trim()}
-                                                  </span>
-                                                )}
-                                              </div>
-                                              <p className="text-xs font-semibold leading-snug line-clamp-1">
-                                                {vid.title}
-                                              </p>
-                                              {vid.category && (
-                                                <span className={`text-[9px] font-mono truncate px-1.5 py-0.5 rounded ${isSelected ? 'bg-brand-bg/20 text-brand-bg/90' : 'bg-brand-ink/5 text-brand-muted'}`}>
-                                                  {vid.category.split(',')[0]}
+                                {/* Multi-video selector if > 1 tutorial */}
+                                {activeDiscipline.discipline.videoList.length > 1 && (
+                                  <div className="pt-4 border-t border-brand-line/60 space-y-3">
+                                    <div className="flex items-center justify-between">
+                                      <p className="text-[11px] font-bold uppercase tracking-widest text-brand-muted flex items-center gap-2">
+                                        <Film size={12} />
+                                        Suite Tutorial Modules ({activeDiscipline.discipline.videoList.length})
+                                      </p>
+                                      <span className="text-[10px] text-brand-muted italic hidden sm:inline">Click to switch tutorial & research scope</span>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                      {activeDiscipline.discipline.videoList.map((vid: any, vIdx: number) => {
+                                        const isSelected = vIdx === (activeVideoIndex || 0);
+                                        return (
+                                          <button
+                                            key={vid.videoUrl || vIdx}
+                                            onClick={() => setActiveVideoIndex(vIdx)}
+                                            className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                                              isSelected
+                                                ? 'bg-brand-ink text-brand-bg border-brand-ink shadow-sm'
+                                                : 'bg-brand-bg/30 hover:bg-brand-bg/70 border-brand-line/70 text-brand-ink'
+                                            }`}
+                                          >
+                                            <div className="flex items-start justify-between gap-2">
+                                              <span className={`text-[10px] font-mono uppercase font-bold tracking-wider ${isSelected ? 'text-brand-bg/70' : 'text-brand-muted'}`}>
+                                                Part 0{vIdx + 1}
+                                              </span>
+                                              {vid.durationNote && (
+                                                <span className={`text-[10px] font-mono ${isSelected ? 'text-brand-bg/80' : 'text-brand-muted'}`}>
+                                                  {vid.durationNote.split('—')[0].trim()}
                                                 </span>
                                               )}
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
+                                            </div>
+                                            <p className="text-xs font-semibold leading-snug line-clamp-1">
+                                              {vid.title}
+                                            </p>
+                                            {vid.category && (
+                                              <span className={`text-[9px] font-mono truncate px-1.5 py-0.5 rounded ${isSelected ? 'bg-brand-bg/20 text-brand-bg/90' : 'bg-brand-ink/5 text-brand-muted'}`}>
+                                                {vid.category.split(',')[0]}
+                                              </span>
+                                            )}
+                                          </button>
+                                        );
+                                      })}
                                     </div>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })()}
-                        </div>
-                        
-                        {/* Right Column: Tactical Playbook & Delivery Roles */}
-                        <div className="lg:col-span-5 space-y-6">
-                          {/* Tactical Playbook */}
-                          <div className="bg-brand-bg/30 border border-brand-line/70 rounded-2xl p-6 space-y-4">
-                            <div className="flex items-center justify-between border-b border-brand-line/40 pb-3">
-                              <h4 className="text-sm font-bold uppercase tracking-wider text-brand-ink flex items-center gap-2">
-                                <Zap size={14} className="text-brand-accent" />
-                                <span>Tactical Playbook & Guidance</span>
-                              </h4>
-                              <span className="text-[10px] uppercase tracking-widest font-mono text-brand-muted">
-                                Quietly Practice
-                              </span>
-                            </div>
-                            <div className="prose prose-stone max-w-none text-brand-ink text-xs sm:text-sm leading-relaxed whitespace-pre-line font-light select-text">
-                              {activeDiscipline.discipline.description}
-                            </div>
-                          </div>
+                                  </div>
+                                )}
 
-                          {/* Role Delivery Application */}
-                          {(() => {
-                            const currentVid = activeDiscipline.discipline.videoList?.[activeVideoIndex] || activeDiscipline.discipline.videoList?.[0] || activeDiscipline.discipline;
-                            const roleTakeaways = currentVid.roleTakeaways || activeDiscipline.discipline.roleTakeaways;
-                            if (!roleTakeaways) return null;
-                            return (
-                              <div className="bg-slate-50 border border-brand-line/70 rounded-2xl p-6 space-y-4 shadow-2xs">
-                                <div className="flex items-center justify-between border-b border-brand-line/40 pb-3">
-                                  <h4 className="text-sm font-bold uppercase tracking-wider text-brand-ink flex items-center gap-2">
-                                    <Layers size={14} className="text-indigo-600" />
-                                    <span>Role Delivery Application</span>
-                                  </h4>
-                                  <span className="text-[10px] uppercase tracking-widest font-mono text-brand-muted">
-                                    Workflow Lenses
-                                  </span>
-                                </div>
-                                <div className="space-y-3">
-                                  {roleTakeaways.strategist && (
-                                    <div className="p-3.5 bg-white rounded-xl border border-brand-line/50 space-y-1">
-                                      <span className="text-[10px] font-bold text-indigo-900 uppercase tracking-wider block">
-                                        Strategist Lens
-                                      </span>
-                                      <p className="text-xs text-brand-muted font-light leading-relaxed whitespace-pre-line">
-                                        {roleTakeaways.strategist}
-                                      </p>
-                                    </div>
-                                  )}
-                                  {roleTakeaways.contentLead && (
-                                    <div className="p-3.5 bg-white rounded-xl border border-brand-line/50 space-y-1">
-                                      <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider block">
-                                        Content Lead Lens
-                                      </span>
-                                      <p className="text-xs text-brand-muted font-light leading-relaxed whitespace-pre-line">
-                                        {roleTakeaways.contentLead}
-                                      </p>
-                                    </div>
-                                  )}
-                                  {roleTakeaways.clientPartner && (
-                                    <div className="p-3.5 bg-white rounded-xl border border-brand-line/50 space-y-1">
-                                      <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
-                                        Client Partner Lens
-                                      </span>
-                                      <p className="text-xs text-brand-muted font-light leading-relaxed whitespace-pre-line">
-                                        {roleTakeaways.clientPartner}
-                                      </p>
-                                    </div>
-                                  )}
+                                {/* Tactical Playbook */}
+                                <div className="bg-brand-bg/30 border border-brand-line/70 rounded-2xl p-5 sm:p-6 space-y-4">
+                                  <div className="flex items-center justify-between border-b border-brand-line/40 pb-3">
+                                    <h4 className="text-sm font-bold uppercase tracking-wider text-brand-ink flex items-center gap-2">
+                                      <Zap size={14} className="text-brand-accent" />
+                                      <span>Tactical Playbook & Guidance</span>
+                                    </h4>
+                                    <span className="text-[10px] uppercase tracking-widest font-mono text-brand-muted">
+                                      Quietly Practice
+                                    </span>
+                                  </div>
+                                  <div className="prose prose-stone max-w-none text-brand-ink text-xs sm:text-sm leading-relaxed whitespace-pre-line font-light select-text">
+                                    {activeDiscipline.discipline.description}
+                                  </div>
                                 </div>
                               </div>
-                            );
-                          })()}
-                        </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     ) : activeDiscipline.discipline.videoUrl ? (
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start mt-6">
@@ -4436,7 +4628,7 @@ export default function App() {
               <div 
                 ref={chapterScrollContainerRef}
                 key={activeChapter.id}
-                className="flex-1 overflow-y-auto p-6 sm:p-10 space-y-8 bg-white scroll-smooth"
+                className="flex-1 overflow-y-auto p-6 sm:p-10 space-y-8 bg-white [overflow-anchor:none]"
               >
                 {/* Chapter Banner & Meta */}
                 <div className="border-b border-brand-line/60 pb-8">

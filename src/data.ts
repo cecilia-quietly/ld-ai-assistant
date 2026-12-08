@@ -329,7 +329,7 @@ export const curriculum: Module[] = [
     subtitle: 'Philosophy & Principles',
     isLocked: false,
     purpose: 'To move staff away from using AI as a "taskmaster" and toward using it as a "critical thinking partner".',
-    preface: 'Philosophy: Understanding "the forest from the trees" and how to benefit from AI’s thoughts rather than just its output.',
+    preface: 'Philosophy: Seeing "the forest for the trees" and how to benefit from AI’s thoughts rather than just its output.',
     accentColor: '#319795',
     imageUrl: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&q=80&w=800',
     quizFormUrl: 'https://docs.google.com/forms',
