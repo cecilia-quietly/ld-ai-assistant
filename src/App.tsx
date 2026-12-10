@@ -3576,7 +3576,7 @@ export default function App() {
                         >
                           <div className="space-y-3 relative z-10 select-text">
                             <p className="text-sm sm:text-base leading-relaxed font-light text-brand-bg/95">
-                              Heads Up, You will be taking a 5 minute multiple choice quiz at the end of this module. Be sure to take notes as you progress.
+                              Heads up, You will be taking a 5 minute multiple choice quiz at the end of this module. Be sure to take notes as you progress.
                             </p>
                             <span className="text-xs font-bold tracking-widest uppercase opacity-60 inline-block mt-1">
                               Now, let’s get into it…

@@ -359,7 +359,7 @@ export const curriculum: Module[] = [
     purpose: 'To standardize how we use data and synthesis tools across different departments, aligning raw research outputs with strategic intent and high-impact client deliverables.',
     outcome: `• Articulate common “types” of research (tools): Describe the common areas of research Quietly conducts, and examples of the tools used to facilitate that research.
 
-• Understand basic application of tools across common use cases: Establish a working understanding of each tool, and able to apply it across the common task types noted.
+• Understand basic application of tools across common use cases: Establish a working understanding of each tool, and be able to apply it across the common task types noted.
 
 • Distinguish between role-specific use cases of each tool: Identify and apply each tool in service of role-specific needs.`,
     accentColor: '#2C5282',
